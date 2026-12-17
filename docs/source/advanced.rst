@@ -361,6 +361,52 @@ gevent could provide a significant performance improvement.
 I suggest at least experimenting with it to see if it fits your use
 case.
 
+Using Free-threaded Python
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Dramatiq supports, and is tested with, the `free-threaded build`_ of
+Python 3.14 and later.  This build can run without the global
+interpreter lock (GIL), so the worker threads of a single process can
+run Python code in parallel.  No changes to your actors or to the
+``dramatiq`` command are required.
+
+How you should run your workers depends on what your tasks do:
+
+Regular Python
+  Only one thread per process can run Python code at a time, so
+  CPU-bound tasks need more processes (``--processes``) to make use of
+  more CPU cores.  Threads (``--threads``) mostly help tasks that wait
+  on IO.
+
+Free-threaded Python
+  CPU-bound tasks can make use of more CPU cores by adding threads, so
+  you can run fewer processes with more threads each.  This may use less
+  memory, because threads share the modules that you have loaded.
+  Single-threaded code runs somewhat slower than on regular Python.
+
+gevent
+  Greenlets are cheap, so a process can run hundreds of IO-bound tasks
+  at once, but only one greenlet per process runs at a time.  gevent
+  needs the GIL, so ``dramatiq-gevent`` shows a warning when it is run
+  on a free-threaded build.
+
+The following invocation would run a single worker process with 16
+threads::
+
+  $ dramatiq my_app -p 1 -t 16
+
+Keep in mind that:
+
+* Importing a C extension that doesn't support free-threading turns the
+  GIL back on for the whole process.  Python shows a warning when this
+  happens, and you can check the current state with
+  ``sys._is_gil_enabled()``.
+* Actors that share mutable state between threads, such as module-level
+  variables, already need to be thread safe.  Without the GIL, mistakes
+  in that code are more likely to cause problems.
+
+.. _free-threaded build: https://docs.python.org/3/howto/free-threading-python.html
+
 .. _prometheus-metrics:
 
 Prometheus Metrics
